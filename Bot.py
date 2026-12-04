@@ -1,17 +1,17 @@
 # -*- coding: utf-8 -*-
 """
-TRM_BOTS - Unified Master Bot (Step 1: Bot DM + 1TamilMV + Fast Auto-Bypass + Auto-Rename Worker Links + Player Server)
-Single File | Python 3.12 Safe | Zero-Database 24h Auto-Expire | Render Friendly
+TRM_BOTS - Unified Master Bot (Full Automation Edition)
+Single File | Python 3.12 Safe | Zero-Database 24h Auto-Expire | Silent Smart Group Mode | Render Friendly
 
 ENV VARIABLES (Render -> Environment):
     API_ID               (required)
     API_HASH             (required)
     BOT_TOKEN            (required - use a fresh bot token)
-    WORKER_BASE_URL      (required - e.g. https://your-new-worker.workers.dev)
+    WORKER_BASE_URL      (required - e.g. https://v1.trmteam1.workers.dev)
     API_SECRET           (required - must match Worker's API_SECRET)
-    RENDER_APP_BASE_URL  (recommended - e.g. https://your-new-app.onrender.com for keepalive)
+    RENDER_APP_BASE_URL  (optional - default https://trm-1tvm.onrender.com)
     TMV_URL              (optional - default https://www.1tamilmv.style/)
-    ADMIN_ID             (optional - only this user can use /seturl)
+    ADMIN_ID             (optional - recommended: your Telegram ID for /seturl & Group Auto Prefix)
     PORT                 (Render sets this automatically)
 """
 import asyncio
@@ -40,7 +40,7 @@ from aiohttp import web
 import cloudscraper
 from bs4 import BeautifulSoup, NavigableString, Tag, Comment
 from pyrogram import Client, filters, idle
-from pyrogram.enums import ParseMode
+from pyrogram.enums import ParseMode, ChatType, ChatMemberStatus
 from pyrogram.errors import MessageNotModified, FloodWait
 from pyrogram.types import (
     InlineKeyboardButton,
@@ -60,7 +60,10 @@ API_ID = int(os.environ.get("API_ID", "0") or 0)
 API_HASH = os.environ.get("API_HASH", "").strip()
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
 WORKER_BASE_URL = os.environ.get("WORKER_BASE_URL", "").strip().rstrip("/")
-RENDER_APP_BASE_URL = os.environ.get("RENDER_APP_BASE_URL", "").strip().rstrip("/")
+DEFAULT_RENDER_APP_BASE_URL = "https://trm-1tvm.onrender.com"
+RENDER_APP_BASE_URL = (
+    os.environ.get("RENDER_APP_BASE_URL", DEFAULT_RENDER_APP_BASE_URL).strip().rstrip("/")
+)
 API_SECRET = os.environ.get("API_SECRET", "").strip()
 PORT = int(os.environ.get("PORT", "8080") or 8080)
 
@@ -88,7 +91,9 @@ MAX_ENTRIES = 15
 STORE_MAX = 3000
 POST_STORE_MAX = 500
 SEARCH_STORE_MAX = 300
+TOPIC_CACHE_MAX = 200
 DIRECT_TTL = 600
+GROUP_ADMIN_TTL = 120
 MSG_LIMIT = 3500
 
 MAX_STEPS = 8
@@ -108,7 +113,7 @@ MAX_BLACKLIST_ENTRIES = 50
 MAX_BLACKLIST_ENTRY_LEN = 40
 CLEAR_WORDS = {"none", "clear", "off", "remove", "delete", "-"}
 
-# ---- Persistent Bottom Reply Keyboard ----
+# ---- Persistent Bottom Reply Keyboard (DM ONLY) ----
 SEARCH_BTN_TEXT = "Search 🔍"
 CHANGE_LANG_BTN_TEXT = "🌐 Change Language"
 ALL_MOVIES_BTN_TEXT = "🌐 All Movies"
@@ -136,6 +141,40 @@ LANG_CONFIG = OrderedDict([
     ("all", ("🌐 All Movies", None)),
 ])
 
+LANG_ALIASES = {
+    "tamil": "tam", "tam": "tam", "kollywood": "tam", "தமிழ்": "tam",
+    "telugu": "tel", "tel": "tel", "tollywood": "tel",
+    "malayalam": "mal", "mal": "mal", "mollywood": "mal",
+    "kannada": "kan", "kan": "kan", "sandalwood": "kan",
+    "hindi": "hin", "hin": "hin", "bollywood": "hin",
+    "english": "eng", "eng": "eng", "hollywood": "eng",
+}
+
+REQUEST_FILLER_WORDS = {
+    "send", "sent", "pannu", "panu", "pannunga", "panunga", "pannungga",
+    "link", "links", "kodu", "kudu", "kodunga", "kudunga", "thaa", "tha", "thanga",
+    "podu", "podunga", "anuppu", "anupu", "anuppunga", "anupunga",
+    "iruka", "irukka", "iruka?", "venum", "vendum", "veno",
+    "movie", "movies", "padam", "film", "films", "cinema", "series", "webseries",
+    "full", "hd", "hq", "download", "watch", "online", "direct", "fast", "file", "files",
+    "bro", "anna", "nanba", "nanbaa", "machan", "machi", "da", "di", "ji", "sir", "admin",
+    "pls", "plz", "please", "need", "want", "give", "me", "for", "in", "of",
+    "audio", "dub", "dubbed", "org", "original", "print", "new", "latest",
+    "படம்", "லிங்க்", "கொடு", "கொடுங்க", "அனுப்பு", "வேணும்", "இருக்கா", "போடு",
+}
+
+CHAT_IGNORE_SINGLE_WORDS = {
+    "hi", "hii", "hiii", "hello", "hey", "helo", "ok", "okay", "kk", "okk",
+    "thanks", "thank", "thankyou", "tq", "ty", "thx", "welcome", "wc",
+    "good", "nice", "super", "mass", "vera", "level", "awesome", "best", "wow",
+    "yes", "no", "nope", "yep", "yeah", "hmm", "hmmm", "lol", "haha", "hehe",
+    "bye", "gm", "gn", "morning", "night", "bot", "group", "channel", "join",
+    "done", "wait", "working", "work", "error", "not", "illa", "illai", "ama",
+    "aamam", "seri", "sari", "va", "vaa", "po", "enna", "epdi", "eppadi",
+    "iruku", "irukku", "vanakkam", "test", "testing", "check", "start", "help",
+    "update", "soon", "coming", "today", "tomorrow", "yesterday", "tonight",
+}
+
 SHORTENER_HOSTS = ("cyberloom", "inkvoyage", "stackmint", "messycloud")
 
 DIRECT_HOSTS = [
@@ -158,20 +197,26 @@ app = Client(
     in_memory=True,
 )
 
-# ================= STATE =================
+# ================= RUNTIME STATE =================
+BOT_ID = 0
+BOT_USERNAME = ""
+
 MENU = {"time": 0.0, "items": [], "lang_cache": {}}
 TOPIC_MAP = {}
 FORUM_URLS = []
 SCRAPE_SEM = None
 BYPASS_SEM = None
+MENU_LOCK = None
 
-ENTRY_STORE = OrderedDict()   # key -> {"title", "direct"}
-POST_STORE = OrderedDict()    # post_key -> {"title", "keys": [...]}
-SEARCH_STORE = OrderedDict()  # qkey -> {"query": str, "items": [...]}
-DIRECT_CACHE = {}             # key -> (time, result)
-KEY_LOCKS = {}                # key -> asyncio.Lock
-POST_BUSY = set()             # (kind, post_key)
-USER_INPUT_STATE = {}         # user_id -> "await_prefix" | "await_blacklist" | "await_remove_blacklist" | "await_leech_cmd"
+ENTRY_STORE = OrderedDict()        # key -> {"title", "direct"}
+POST_STORE = OrderedDict()         # post_key -> {"title", "keys": [...]}
+SEARCH_STORE = OrderedDict()       # qkey -> {"query": str, "items": [...]}
+TOPIC_ENTRIES_CACHE = OrderedDict()  # tid -> (time, title, entries)
+DIRECT_CACHE = {}                  # key -> (time, result)
+KEY_LOCKS = {}                     # key -> asyncio.Lock
+POST_BUSY = set()                  # (kind, post_key)
+USER_INPUT_STATE = {}              # user_id -> input state string
+GROUP_ADMIN_CACHE = {}             # chat_id -> (time, is_admin)
 
 THREAD_LOCAL = threading.local()
 
@@ -179,6 +224,9 @@ URL_RE = re.compile(r"https?://\S+", re.I)
 FILE_EXT_RE = re.compile(r"\.(mkv|mp4|avi|webm|zip|rar|7z|apk|pdf|mp3|srt)(\?|$)", re.I)
 BTN_WORDS = ("continue", "download", "get link", "getlink", "proceed", "verify", "next", "destination")
 SIZE_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(TB|GB|MB)\b", re.I)
+YEAR_PAREN_RE = re.compile(r"\(\s*((?:19|20)\d{2})\s*\)")
+YEAR_TOKEN_RE = re.compile(r"\b((?:19|20)\d{2})\b")
+EP_RE = re.compile(r"\b(S\d{1,2}\s*E(?:P)?\s*\(?\d{1,3}(?:\s*-\s*\d{1,3})?\)?|EP\s*\(?\d{1,3}(?:\s*-\s*\d{1,3})?\)?|E\d{1,3}(?:\s*-\s*E?\d{1,3})?)\b", re.I)
 
 USERNAME_REGEX = re.compile(r"(?<![A-Za-z0-9/])@[A-Za-z0-9_]+")
 APOSTROPHE_REGEX = re.compile(r"['\u2019\u2018]")
@@ -254,6 +302,27 @@ def get_user_settings(user_id: int) -> dict:
         "prefix": prefix.strip(),
         "blacklist": blacklist,
     }
+
+
+def get_effective_cleaner_settings(user_id: int, is_group: bool = False) -> dict:
+    """In groups, prefer Admin's Auto Prefix & Blacklist so group users get branded renamed files."""
+    if not is_group:
+        return get_user_settings(user_id)
+
+    if ADMIN_ID:
+        admin_s = get_user_settings(ADMIN_ID)
+        if admin_s["prefix"] or admin_s["blacklist"]:
+            return admin_s
+
+    all_data = _load_settings()
+    for uid_str, entry in all_data.items():
+        if isinstance(entry, dict) and (entry.get("prefix") or entry.get("blacklist")):
+            try:
+                return get_user_settings(int(uid_str))
+            except ValueError:
+                continue
+
+    return get_user_settings(user_id)
 
 
 def update_user_settings(user_id: int, **changes) -> bool:
@@ -339,9 +408,8 @@ def clean_file_name(file_name: str, settings: dict) -> str:
     return result or DEFAULT_FALLBACK_FILENAME
 
 
-def pick_best_filename(title: str, bypassed_name: str, user_id: int) -> str:
-    """Combine clean title + real extension, then apply user's Auto Prefix & Blacklist."""
-    settings = get_user_settings(user_id)
+def pick_best_filename(title: str, bypassed_name: str, user_id: int, is_group: bool = False) -> str:
+    settings = get_effective_cleaner_settings(user_id, is_group=is_group)
     ext = ""
     if bypassed_name and bypassed_name != "Unknown file":
         _, sfx = os.path.splitext(bypassed_name.strip())
@@ -424,7 +492,7 @@ def build_worker_links(direct_url: str, clean_name: str) -> tuple[str, str]:
     return watch_url, download_url
 
 
-# ================= SCRAPER HELPERS =================
+# ================= SCRAPER & SMART SEARCH HELPERS =================
 def fix_url(href: str) -> str:
     href = (href or "").strip()
     if not href:
@@ -462,6 +530,12 @@ def fetch_html(url: str) -> str:
 QUALITY_RE = re.compile(
     r"\b(4k|2160p|1080p|720p|480p|360p|hevc|x26[45]|avc|web-?dl|webrip|hdrip|hdtc|"
     r"predvd|dvdrip|bluray|brrip|hq|hdr|uhd|esub|msub|rips?|gb|mb|aac|ddp?\d*(?:\.\d)?|atmos|mkv)\b",
+    re.I,
+)
+CORE_CUT_RE = re.compile(
+    r"\b(tamil|telugu|malayalam|kannada|hindi|english|multi|dual|true|hq|hdrip|"
+    r"web-?dl|webrip|predvd|dvdrip|bluray|brrip|hdtc|4k|2160p|1080p|720p|480p|"
+    r"hevc|x264|x265|avc|uncut|unrated|untouched|esub|msub|dubbed|hdts|camrip)\b",
     re.I,
 )
 GENERIC_WORDS = {
@@ -548,7 +622,7 @@ def looks_like_title(text: str) -> bool:
     t = (text or "").strip()
     if len(t) < 8 or not has_movie_name(t):
         return False
-    return bool(QUALITY_RE.search(t) or re.search(r"\b(19|20)\d{2}\b", t))
+    return bool(QUALITY_RE.search(t) or YEAR_TOKEN_RE.search(t))
 
 
 def previous_text(a_tag) -> str:
@@ -593,6 +667,168 @@ def format_size_bytes(size_bytes: int) -> str:
     return f"{size_bytes / 1024 ** 2:.2f} MB"
 
 
+# ---------- Automation #6: Core Movie Title Extractor & Zero False-Match Search ----------
+def normalize_tokens(text: str) -> list[str]:
+    cleaned = re.sub(r"[^a-zA-Z0-9\u0B80-\u0BFF]+", " ", (text or "").lower())
+    return [w for w in cleaned.split() if w]
+
+
+def extract_core_title(title: str) -> str:
+    """Extract only the movie's core name (before year or language/quality tags)."""
+    t = re.sub(r"^www\.1tamilmv\.[a-z]+\s*[-–—:]\s*", "", (title or "").strip(), flags=re.I)
+
+    # 1) Cut before "(2026)" if meaningful title precedes it
+    m = YEAR_PAREN_RE.search(t)
+    if m and len(re.sub(r"[^A-Za-z0-9]", "", t[:m.start()])) >= 2:
+        return clean_title_text(t[:m.start()])
+
+    # 2) Cut before bare year "2026" if meaningful title precedes it
+    m = YEAR_TOKEN_RE.search(t)
+    if m and len(re.sub(r"[^A-Za-z0-9]", "", t[:m.start()])) >= 2:
+        return clean_title_text(t[:m.start()])
+
+    # 3) Fallback: cut before language/quality markers
+    m = CORE_CUT_RE.search(t)
+    if m and len(re.sub(r"[^A-Za-z0-9]", "", t[:m.start()])) >= 2:
+        return clean_title_text(t[:m.start()])
+
+    return clean_title_text(t)
+
+
+def parse_smart_query(text: str, is_group: bool = False) -> tuple[list[str], str, str] | None:
+    """
+    Parse user query into (core_words, year_filter, lang_filter).
+    Returns None if the message should be ignored (chat/noise/language-only).
+    """
+    raw = (text or "").strip()
+    if not raw or raw.startswith("/") or URL_RE.search(raw):
+        return None
+    if is_group and ("@" in raw or len(raw) < 2 or len(raw) > 80):
+        return None
+
+    tokens = normalize_tokens(raw)
+    if not tokens:
+        return None
+    if is_group and len(tokens) > 10:
+        return None
+
+    year_filter = ""
+    lang_filter = ""
+    core_words = []
+
+    for tok in tokens:
+        if tok in LANG_ALIASES:
+            if not lang_filter:
+                lang_filter = LANG_ALIASES[tok]
+            continue
+        if re.fullmatch(r"(19|20)\d{2}", tok):
+            if not year_filter:
+                year_filter = tok
+            continue
+        if tok in REQUEST_FILLER_WORDS:
+            continue
+        core_words.append(tok)
+
+    # Language-only or filler-only message (e.g. "tamil movie link kodu") -> ignore!
+    if not core_words:
+        return None
+
+    # Ignore common 1-word conversational chat in groups (e.g. "hi", "ok", "thanks")
+    if is_group and len(core_words) == 1:
+        w = core_words[0]
+        if len(w) <= 2 or w in CHAT_IGNORE_SINGLE_WORDS:
+            return None
+
+    return core_words, year_filter, lang_filter
+
+
+def match_core_tokens(query_words: list[str], core_tokens: list[str], strict: bool = True) -> int:
+    """
+    Returns match score (0 = no match, higher = better match).
+    Prevents false positives like 'Kiran tamil' matching all Tamil movies.
+    """
+    if not query_words or not core_tokens:
+        return 0
+
+    if strict:
+        # Every non-filler query word must match inside the movie's Core Title
+        for qw in query_words:
+            if len(qw) >= 4:
+                if not any(ct == qw or ct.startswith(qw) for ct in core_tokens):
+                    return 0
+            else:
+                if qw not in core_tokens:
+                    return 0
+
+        # Exact full core-title match gets highest priority
+        if query_words == core_tokens:
+            return 100
+        # Subsequence / phrase prefix match
+        q_str = " ".join(query_words)
+        c_str = " ".join(core_tokens)
+        if c_str.startswith(q_str):
+            return 85
+        if q_str in c_str:
+            return 75
+        return 60
+    else:
+        # Slightly looser matching for DM search (still strictly on core_tokens!)
+        core_joined = " ".join(core_tokens)
+        if all(qw in core_joined for qw in query_words):
+            return 50
+        return 0
+
+
+def search_items_smart(
+    items,
+    query: str,
+    is_group: bool = False,
+) -> tuple[list[tuple[str, str, str]], str]:
+    """
+    Smart core-title search that respects optional year & language filters
+    and never returns unrelated movies when a language word is included.
+    Returns (matched_items, lang_filter).
+    """
+    parsed = parse_smart_query(query, is_group=is_group)
+    if not parsed:
+        return [], ""
+
+    core_words, year_filter, lang_filter = parsed
+    lang_pattern = LANG_CONFIG[lang_filter][1] if lang_filter in LANG_CONFIG else None
+
+    seen = set()
+    pool = []
+    for tid, title, url in items:
+        if tid not in seen:
+            seen.add(tid)
+            pool.append((tid, title, url))
+    for tid, (title, url) in TOPIC_MAP.items():
+        if tid not in seen:
+            seen.add(tid)
+            pool.append((tid, title, url))
+
+    scored = []
+    for tid, title, url in pool:
+        full_hay = f"{title} {url}"
+        if year_filter and year_filter not in full_hay:
+            continue
+        if lang_pattern and not lang_pattern.search(full_hay):
+            continue
+
+        core_title = extract_core_title(title)
+        core_tokens = normalize_tokens(core_title)
+        score = match_core_tokens(core_words, core_tokens, strict=True)
+        if not score and not is_group:
+            score = match_core_tokens(core_words, core_tokens, strict=False)
+        if score > 0:
+            scored.append((score, tid, title, url))
+
+    scored.sort(key=lambda x: x[0], reverse=True)
+    matched = [(tid, title, url) for _, tid, title, url in scored[:MAX_ITEMS]]
+    return matched, lang_filter
+
+
+# ================= MENU & TOPIC SCRAPING =================
 def parse_topics_from_html(page_html: str, limit: int = POOL_MAX_ITEMS):
     soup = BeautifulSoup(page_html, "html.parser")
     found = OrderedDict()
@@ -641,21 +877,29 @@ def parse_topics_from_html(page_html: str, limit: int = POOL_MAX_ITEMS):
 
 
 async def get_menu(force: bool = False):
-    global FORUM_URLS
+    global FORUM_URLS, MENU_LOCK
+    if MENU_LOCK is None:
+        MENU_LOCK = asyncio.Lock()
+
     now = time.time()
     if not force and MENU["items"] and now - MENU["time"] < CACHE_TTL:
         return MENU["items"]
-    page = await asyncio.to_thread(fetch_html, TMV_URL)
-    items, forums = parse_topics_from_html(page, limit=POOL_MAX_ITEMS)
-    if items:
-        MENU["items"] = items
-        MENU["time"] = now
-        MENU["lang_cache"] = {}
-        if forums:
-            FORUM_URLS = forums[:30]
-        for tid, title, url in items:
-            TOPIC_MAP[tid] = (title, url)
-    return MENU["items"]
+
+    async with MENU_LOCK:
+        now = time.time()
+        if not force and MENU["items"] and now - MENU["time"] < CACHE_TTL:
+            return MENU["items"]
+        page = await asyncio.to_thread(fetch_html, TMV_URL)
+        items, forums = parse_topics_from_html(page, limit=POOL_MAX_ITEMS)
+        if items:
+            MENU["items"] = items
+            MENU["time"] = now
+            MENU["lang_cache"] = {}
+            if forums:
+                FORUM_URLS = forums[:30]
+            for tid, title, url in items:
+                TOPIC_MAP[tid] = (title, url)
+        return MENU["items"]
 
 
 def filter_items_by_lang(items, lang: str, limit: int = MAX_ITEMS):
@@ -717,24 +961,163 @@ async def get_lang_items(lang: str, force: bool = False):
     return res
 
 
-def search_items_by_query(items, query: str):
-    words = [w.lower() for w in re.split(r"\s+", (query or "").strip()) if w]
-    if not words:
-        return []
-    matched = []
-    seen = set()
-    pool = list(items) + [(tid, title, url) for tid, (title, url) in TOPIC_MAP.items()]
+# ================= COMPACT QUALITY LABELS & SMART GRID (#1, #2, #3) =================
+def sort_entries_by_size(entries: list[dict]) -> list[dict]:
+    """Sort entries from smallest size (e.g. 200MB) up to largest/full size (e.g. 20GB)."""
+    def sort_key(item):
+        idx, entry = item
+        sz = parse_size_text(entry.get("title", ""))
+        return (0 if sz > 0 else 1, sz, idx)
 
-    for tid, title, url in pool:
-        if tid in seen:
-            continue
-        hay = f"{title} {url}".lower()
-        if all(w in hay for w in words):
-            seen.add(tid)
-            matched.append((tid, title, url))
-            if len(matched) >= MAX_ITEMS:
-                break
-    return matched
+    return [e for _, e in sorted(enumerate(entries), key=sort_key)]
+
+
+def extract_quality_parts(entry_title: str) -> tuple[str, str, str, str]:
+    t = entry_title or ""
+
+    # Size (last size token, e.g. 250MB, 950MB, 1.4GB, 20GB)
+    size_str = ""
+    size_matches = SIZE_RE.findall(t)
+    if size_matches:
+        num, unit = size_matches[-1]
+        size_str = f"{num}{unit.upper()}"
+
+    # Resolution
+    res_str = ""
+    if re.search(r"\b(4k|2160p)\b", t, re.I):
+        res_str = "4K"
+    elif re.search(r"\b1080p\b", t, re.I):
+        res_str = "1080p"
+    elif re.search(r"\b720p\b", t, re.I):
+        res_str = "720p"
+    elif re.search(r"\b480p\b", t, re.I):
+        res_str = "480p"
+    elif re.search(r"\b360p\b", t, re.I):
+        res_str = "360p"
+
+    # Codec
+    codec_str = ""
+    if re.search(r"\b(hevc|x265)\b", t, re.I):
+        codec_str = "HEVC"
+    elif re.search(r"\bavc\b", t, re.I):
+        codec_str = "AVC"
+    elif re.search(r"\bx264\b", t, re.I):
+        codec_str = "x264"
+
+    # Episode tag (for Web Series)
+    ep_str = ""
+    ep_m = EP_RE.search(t)
+    if ep_m:
+        ep_str = re.sub(r"\s+", "", ep_m.group(1)).upper()
+
+    return size_str, res_str, codec_str, ep_str
+
+
+def build_compact_labels(entries: list[dict]) -> list[str]:
+    """
+    Build clean, compact button labels:
+      - Small entries without resolution -> '250MB', '400MB', '700MB' (fits 3 per row)
+      - HD/4K entries -> '950MB 720p HEVC', '1.4GB 720p AVC', '2.8GB 1080p' (fits 2 per row)
+      - Disambiguates any duplicate labels automatically.
+    """
+    raw_info = [extract_quality_parts(e.get("title", "")) for e in entries]
+    labels = []
+
+    for idx, (size_str, res_str, codec_str, ep_str) in enumerate(raw_info):
+        parts = []
+        if ep_str:
+            parts.append(ep_str)
+        if size_str:
+            parts.append(size_str)
+        if res_str:
+            parts.append(res_str)
+            if codec_str:
+                parts.append(codec_str)
+        elif not size_str and codec_str:
+            parts.append(codec_str)
+
+        label = " ".join(parts).strip()
+        if not label:
+            label = clean_title_text(entries[idx].get("title", ""))[:20] or f"File {idx + 1}"
+        labels.append(label)
+
+    # Disambiguate duplicates cleanly (add codec or HDR/HQ or #N)
+    counts = {}
+    for lb in labels:
+        counts[lb] = counts.get(lb, 0) + 1
+
+    seen_final = {}
+    final_labels = []
+    for idx, lb in enumerate(labels):
+        if counts[lb] > 1:
+            _, _, codec_str, _ = raw_info[idx]
+            title_low = (entries[idx].get("title") or "").lower()
+            extra = ""
+            if codec_str and codec_str not in lb:
+                extra = codec_str
+            elif "hdr" in title_low and "HDR" not in lb:
+                extra = "HDR"
+            elif "sdr" in title_low and "SDR" not in lb:
+                extra = "SDR"
+            elif "untouched" in title_low:
+                extra = "UNTOUCHED"
+            cand = f"{lb} {extra}".strip() if extra else lb
+            n = seen_final.get(cand, 0) + 1
+            seen_final[cand] = n
+            if n > 1:
+                cand = f"{cand} #{n}"
+            final_labels.append(cand)
+        else:
+            final_labels.append(lb)
+
+    return final_labels
+
+
+def build_compact_quality_keyboard(
+    keys: list[str],
+    entries: list[dict],
+    post_key: str,
+    include_leech: bool = True,
+) -> InlineKeyboardMarkup:
+    """
+    Smart Grid Layout:
+      - Short labels (<= 10 chars, e.g. '250MB', '700MB') -> up to 3 buttons per row
+      - Medium labels (11..22 chars, e.g. '950MB 720p HEVC') -> up to 2 buttons per row
+      - Long labels (> 22 chars) -> 1 button per row
+    """
+    labels = build_compact_labels(entries)
+    rows = []
+    cur_row = []
+    cur_limit = 3
+
+    for key, label in zip(keys, labels):
+        btn_limit = 3 if len(label) <= 10 else (2 if len(label) <= 22 else 1)
+        next_limit = min(cur_limit, btn_limit)
+
+        if cur_row and len(cur_row) >= next_limit:
+            rows.append(cur_row)
+            cur_row = []
+            cur_limit = btn_limit
+        else:
+            cur_limit = next_limit
+
+        cur_row.append(InlineKeyboardButton(label, callback_data=f"d:{key}"))
+        if len(cur_row) >= cur_limit:
+            rows.append(cur_row)
+            cur_row = []
+            cur_limit = 3
+
+    if cur_row:
+        rows.append(cur_row)
+
+    # Keep Leech < 4GB & Mirror > 4GB ONLY in DM (never in groups)
+    if include_leech and post_key:
+        rows.append([
+            InlineKeyboardButton("📦 Leech < 4GB Files", callback_data=f"lb:{post_key}"),
+            InlineKeyboardButton("☁️ Mirror > 4GB Files", callback_data=f"lg:{post_key}"),
+        ])
+
+    return InlineKeyboardMarkup(rows)
 
 
 # ================= UI BUILDERS =================
@@ -795,7 +1178,7 @@ def menu_text(items, page: int, lang: str = "all") -> str:
     return (
         f"🎬 <b>1TamilMV Latest Posts — {lang_label}</b>\n"
         f"📄 Page {page + 1}/{total_pages}  •  Total {len(items)} Movies\n\n"
-        f"👇 Tap a movie to get Auto-Renamed Watch / Download &amp; Leech buttons\n"
+        f"👇 Tap a movie to see all qualities in one compact menu\n"
         f"💡 <i>Tip: Type any movie name to search, or paste any direct/shortener URL!</i>"
     )
 
@@ -822,7 +1205,7 @@ def search_menu_text(query: str, items, page: int) -> str:
     return (
         f"🔍 <b>Search Results for:</b> <code>{html.escape(query)}</code>\n"
         f"📄 Page {page + 1}/{total_pages}  •  Found {len(items)} Matching Movies\n\n"
-        f"👇 Tap a movie below to get Auto-Renamed Watch / Download &amp; Leech buttons:"
+        f"👇 Tap a movie below:"
     )
 
 
@@ -843,9 +1226,10 @@ def build_settings_ui(user_id: int) -> tuple[str, InlineKeyboardMarkup]:
         f"🏷 <b>Auto Prefix:</b> {prefix_display}\n"
         f"🚫 <b>Blacklist:</b> {bl_display}\n"
         f"🚀 <b>Leech Command:</b> <code>{html.escape(s['leech_cmd'])}</code>\n"
-        f"🌐 <b>Saved Language:</b> {lang_label}"
+        f"🌐 <b>Saved Language:</b> {lang_label}\n\n"
+        f"💡 <i>Add this bot as an Admin in your group for Silent Auto-Search!</i>"
     )
-    kb = InlineKeyboardMarkup([
+    rows = [
         [
             InlineKeyboardButton("✏️ Set Auto Prefix", callback_data="cfg:set_prefix"),
             InlineKeyboardButton("🗑 Clear Prefix", callback_data="cfg:clear_prefix"),
@@ -855,8 +1239,41 @@ def build_settings_ui(user_id: int) -> tuple[str, InlineKeyboardMarkup]:
             InlineKeyboardButton("➖ Remove Word", callback_data="cfg:rem_blacklist"),
         ],
         [InlineKeyboardButton("🚀 Set Leech Command", callback_data="cfg:set_leech")],
-    ])
-    return text, kb
+    ]
+    if BOT_USERNAME:
+        add_group_url = (
+            f"https://t.me/{BOT_USERNAME}?startgroup=true"
+            f"&admin=delete_messages+pin_messages+invite_users"
+        )
+        rows.append([InlineKeyboardButton("➕ Add to Group", url=add_group_url)])
+
+    return text, InlineKeyboardMarkup(rows)
+
+
+def build_renamed_link_message(
+    clean_name: str,
+    file_size: str,
+    watch_url: str,
+    download_url: str,
+    key: str = "",
+    include_leech: bool = False,
+):
+    """Automation #4: Single File Name display + '⚡ Fast Download Link' button."""
+    text = (
+        f"✅ <b>Watch &amp; Download Link Ready!</b>\n\n"
+        f"📁 <b>File Name:</b> <code>{html.escape(clean_name)}</code>\n"
+        f"📦 <b>Size:</b> <code>{html.escape(file_size or 'Unknown size')}</code>\n"
+        f"⏳ <b>Validity:</b> <code>24 Hours (Auto-Expire)</code>\n\n"
+        f"🔗 <a href=\"{html.escape(watch_url, quote=True)}\"><b>Open Player / Download Page</b></a>\n\n"
+        f"<b>Powered By ✨ {BOT_TAG}</b>"
+    )
+    rows = [
+        [InlineKeyboardButton("▶️ Watch Online & Download", url=watch_url)],
+        [InlineKeyboardButton("⚡ Fast Download Link", url=download_url)],
+    ]
+    if include_leech and key:
+        rows.append([InlineKeyboardButton("🚀 Leech Single Link", callback_data=f"ls:{key}")])
+    return text, InlineKeyboardMarkup(rows)
 
 
 # ================= SUPER-FAST BYPASS ENGINE =================
@@ -1117,7 +1534,29 @@ def scrape_topic(url: str):
     return title, entries[:MAX_ENTRIES]
 
 
-# ================= ENTRY STORE / BUTTONS =================
+async def get_topic_entries_cached(tid: str, url: str) -> tuple[str, list[dict]]:
+    global SCRAPE_SEM
+    if SCRAPE_SEM is None:
+        SCRAPE_SEM = asyncio.Semaphore(2)
+
+    cached = TOPIC_ENTRIES_CACHE.get(tid)
+    if cached and time.time() - cached[0] < CACHE_TTL:
+        return cached[1], list(cached[2])
+
+    async with SCRAPE_SEM:
+        cached = TOPIC_ENTRIES_CACHE.get(tid)
+        if cached and time.time() - cached[0] < CACHE_TTL:
+            return cached[1], list(cached[2])
+
+        title, entries = await asyncio.to_thread(scrape_topic, url)
+        sorted_entries = sort_entries_by_size(entries)
+        TOPIC_ENTRIES_CACHE[tid] = (time.time(), title, sorted_entries)
+        while len(TOPIC_ENTRIES_CACHE) > TOPIC_CACHE_MAX:
+            TOPIC_ENTRIES_CACHE.popitem(last=False)
+        return title, list(sorted_entries)
+
+
+# ================= ENTRY STORE & COMPACT CARD SENDER =================
 def store_entry(entry: dict) -> str:
     key = secrets.token_hex(4)
     ENTRY_STORE[key] = {
@@ -1131,53 +1570,55 @@ def store_entry(entry: dict) -> str:
     return key
 
 
-def build_entry_keyboard(key: str, post_key: str) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton("▶️ Watch / Download (Auto-Rename)", callback_data=f"d:{key}")],
-        [InlineKeyboardButton("🚀 Leech Single Link", callback_data=f"ls:{key}")],
-        [
-            InlineKeyboardButton("📦 Leech < 4GB Files", callback_data=f"lb:{post_key}"),
-            InlineKeyboardButton("☁️ Mirror > 4GB Files", callback_data=f"lg:{post_key}"),
-        ],
-    ])
+async def send_movie_quality_card(
+    client,
+    chat_id: int,
+    title: str,
+    entries: list[dict],
+    reply_to: int | None = None,
+    edit_msg=None,
+    is_group: bool = False,
+):
+    """
+    Automation #1, #2, #3:
+    Single ultra-clean message with sorted compact quality buttons.
+    """
+    sorted_entries = sort_entries_by_size(entries)
 
+    post_key = secrets.token_hex(4)
+    post_keys = [store_entry(e) for e in sorted_entries]
+    POST_STORE[post_key] = {"title": title, "keys": post_keys}
+    while len(POST_STORE) > POST_STORE_MAX:
+        POST_STORE.popitem(last=False)
 
-async def send_entry(client, chat_id: int, idx: int, entry: dict, post_key: str) -> str:
-    key = store_entry(entry)
-    text = f"🎞 <b>{idx}. {html.escape(entry['title'][:900])}</b>"
-    for _ in range(3):
+    header = (
+        f"🎬 <b>{html.escape(title[:350])}</b>\n\n"
+        f"📂 <b>Total {len(sorted_entries)} Direct Files</b>"
+    )
+    kb = build_compact_quality_keyboard(
+        post_keys,
+        sorted_entries,
+        post_key,
+        include_leech=(not is_group),
+    )
+
+    if edit_msg is not None:
         try:
-            await client.send_message(
-                chat_id,
-                text,
+            await edit_msg.edit_text(
+                header,
                 parse_mode=ParseMode.HTML,
-                reply_markup=build_entry_keyboard(key, post_key),
+                reply_markup=kb,
                 disable_web_page_preview=True,
             )
-            return key
-        except FloodWait as e:
-            await asyncio.sleep(int(getattr(e, "value", 2)) + 1)
-        except Exception as e:
-            log.warning("send_entry error: %s", e)
-            await asyncio.sleep(0.5)
-    return key
+        except MessageNotModified:
+            pass
+        except Exception:
+            await safe_send(client, chat_id, header, reply_to_message_id=reply_to, reply_markup=kb)
+    else:
+        await safe_send(client, chat_id, header, reply_to_message_id=reply_to, reply_markup=kb)
 
-
-def build_renamed_link_message(title: str, clean_name: str, file_size: str, watch_url: str, download_url: str):
-    text = (
-        f"✅ <b>Watch &amp; Download Link Ready!</b>\n\n"
-        f"🎞 <b>{html.escape(title[:300])}</b>\n\n"
-        f"📁 <b>File Name:</b> <code>{html.escape(clean_name)}</code>\n"
-        f"📦 <b>Size:</b> <code>{html.escape(file_size or 'Unknown size')}</code>\n"
-        f"⏳ <b>Validity:</b> <code>24 Hours (Auto-Expire)</code>\n\n"
-        f"🔗 <a href=\"{html.escape(watch_url, quote=True)}\"><b>Open Player / Download Page</b></a>\n\n"
-        f"<b>Powered By ✨ {BOT_TAG}</b>"
-    )
-    kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton("▶️ Watch Online & Download", url=watch_url)],
-        [InlineKeyboardButton("📥 Direct Download (Renamed)", url=download_url)],
-    ])
-    return text, kb
+    if ENABLE_PREFETCH and post_keys:
+        asyncio.create_task(prefetch_post_keys(list(post_keys)))
 
 
 # ================= DIRECT RESOLVE / PREFETCH / LEECH HELPERS =================
@@ -1233,7 +1674,7 @@ async def prefetch_post_keys(keys):
 
 def make_leech_name(title: str, user_id: int = 0) -> str:
     if user_id:
-        return pick_best_filename(title, "", user_id)
+        return pick_best_filename(title, "", user_id, is_group=False)
     name = re.sub(r'[\\/:*?"<>|\r\n\t]+', " ", title or "")
     name = re.sub(r"\s+", " ", name).strip()
     name = re.sub(r"\.mkv$", "", name, flags=re.I).strip()
@@ -1328,7 +1769,29 @@ async def safe_send(client, chat_id, text, **kwargs):
     )
 
 
-# ================= TELEGRAM HANDLERS (STEP 1: PRIVATE DM) =================
+async def is_bot_group_admin(client, chat_id: int) -> bool:
+    """Cached check: group features work ONLY when the bot is an Admin in the group."""
+    now = time.time()
+    cached = GROUP_ADMIN_CACHE.get(chat_id)
+    if cached and now - cached[0] < GROUP_ADMIN_TTL:
+        return cached[1]
+
+    try:
+        uid = BOT_ID or (await client.get_me()).id
+        member = await client.get_chat_member(chat_id, uid)
+        is_adm = member.status in (ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.OWNER)
+    except Exception:
+        is_adm = False
+
+    GROUP_ADMIN_CACHE[chat_id] = (now, is_adm)
+    return is_adm
+
+
+def is_group_chat(chat) -> bool:
+    return bool(chat and chat.type in (ChatType.GROUP, ChatType.SUPERGROUP))
+
+
+# ================= PRIVATE DM HANDLERS =================
 async def show_lang_selector(message):
     user_id = message.from_user.id if message.from_user else 0
     await message.reply_text(
@@ -1378,7 +1841,7 @@ async def start_cmd(client, message):
         f"🔍 Tap <b>Search 🔍</b> or type any movie name to find latest movies\n"
         f"▶️ Every direct link is auto-renamed with your Prefix/Blacklist (24h auto-expire)\n"
         f"🔗 Paste any Shortener or Direct URL (optionally: <code>URL | CustomName.mkv</code>)\n"
-        f"⚙️ Use <b>Settings</b> for Auto Prefix, Blacklist &amp; Leech Command\n"
+        f"⚙️ Use <b>Settings</b> for Auto Prefix, Blacklist, Leech Command &amp; Add to Group\n"
         f"📊 /status - bot status  •  /seturl - update domain",
         parse_mode=ParseMode.HTML,
         reply_markup=MAIN_REPLY_KB,
@@ -1445,6 +1908,7 @@ async def status_cmd(client, message):
         f"✅ <b>Bot Status: Running</b>\n"
         f"🌐 <b>Source URL:</b> <code>{html.escape(TMV_URL)}</code>\n"
         f"⚡ <b>Worker:</b> <code>{html.escape(WORKER_BASE_URL)}</code>\n"
+        f"💓 <b>Keep-Alive:</b> <code>{html.escape(RENDER_APP_BASE_URL)}</code>\n"
         f"⏳ <b>Link Mode:</b> <code>Stateless (24h Auto-Expire)</code>\n"
         f"📌 <b>Your Language:</b> <code>{saved_label}</code>\n"
         f"📦 <b>Cached posts:</b> <code>{len(MENU['items'])}</code>\n"
@@ -1468,6 +1932,7 @@ async def seturl_cmd(client, message):
         return
     TMV_URL = message.command[1].strip()
     MENU["items"], MENU["time"], MENU["lang_cache"] = [], 0.0, {}
+    TOPIC_ENTRIES_CACHE.clear()
     await message.reply_text(
         f"✅ <b>Domain URL updated:</b> <code>{html.escape(TMV_URL)}</code>",
         parse_mode=ParseMode.HTML,
@@ -1583,13 +2048,15 @@ async def handle_text_or_url(client, message):
             result = await bypass_async(url)
             if not result.get("success"):
                 err = (result.get("error") or "Unknown error")[:1500]
-                await status_msg.edit_text(f"❌ <b>Bypass Failed:</b>\n<code>{html.escape(err)}</code>", parse_mode=ParseMode.HTML)
+                await status_msg.edit_text(
+                    f"❌ <b>Bypass Failed:</b>\n<code>{html.escape(err)}</code>",
+                    parse_mode=ParseMode.HTML,
+                )
                 return
             final_url = result["direct_url"]
             detected_name = result.get("file_name") or ""
             file_size = result.get("file_size") or "Unknown size"
         else:
-            # Direct URL: probe quickly for filename & size, fallback cleanly to raw URL
             result = await bypass_async(url)
             if result.get("success"):
                 final_url = result["direct_url"]
@@ -1600,9 +2067,11 @@ async def handle_text_or_url(client, message):
                 detected_name = unquote(os.path.basename(urlparse(url).path)) or DEFAULT_FALLBACK_FILENAME
                 file_size = "Unknown size"
 
-        clean_name = pick_best_filename(custom_name or detected_name, detected_name, user_id)
+        clean_name = pick_best_filename(custom_name or detected_name, detected_name, user_id, is_group=False)
         watch_url, download_url = build_worker_links(final_url, clean_name)
-        resp_text, kb = build_renamed_link_message(clean_name, clean_name, file_size, watch_url, download_url)
+        resp_text, kb = build_renamed_link_message(
+            clean_name, file_size, watch_url, download_url, include_leech=False
+        )
         try:
             await status_msg.edit_text(
                 resp_text,
@@ -1618,7 +2087,7 @@ async def handle_text_or_url(client, message):
             )
         return
 
-    # 2) Typed text -> Movie Name Search
+    # 2) Typed text -> Smart Core-Title Movie Search (DM)
     status_msg = await message.reply_text(
         f"🔍 <b>Searching movies matching:</b> <code>{html.escape(text[:100])}</code>...",
         parse_mode=ParseMode.HTML,
@@ -1632,7 +2101,14 @@ async def handle_text_or_url(client, message):
             except Exception:
                 pass
 
-        matched = search_items_by_query(all_items, text)
+        matched, lang_filter = search_items_smart(all_items, text, is_group=False)
+        if not matched and lang_filter and lang_filter not in MENU["lang_cache"]:
+            try:
+                await get_lang_items(lang_filter, force=False)
+                matched, _ = search_items_smart(all_items, text, is_group=False)
+            except Exception:
+                pass
+
         if not matched:
             await status_msg.edit_text(
                 f"❌ <b>No movies found matching:</b> <code>{html.escape(text[:100])}</code>\n\n"
@@ -1659,6 +2135,84 @@ async def handle_text_or_url(client, message):
         )
 
 
+# ================= SILENT SMART GROUP HANDLER (#5 & #6) =================
+@app.on_message(filters.group & filters.text & ~filters.bot)
+async def group_silent_search_handler(client, message):
+    """
+    Automation #5 & #6:
+      - Works ONLY if the bot is an Admin in the group.
+      - Ignores normal chat, commands, URLs, language-only queries, and missing movies silently.
+      - Silently verifies Direct Download links exist before replying; if none exist, stays 100% silent!
+      - No language selector, no settings, no Leech/Mirror clutter in groups.
+    """
+    text = (message.text or "").strip()
+    if not text:
+        return
+
+    # Quick local pre-check before any network/API call
+    if parse_smart_query(text, is_group=True) is None:
+        return
+
+    chat_id = message.chat.id
+    if not await is_bot_group_admin(client, chat_id):
+        return
+
+    try:
+        all_items = await get_menu(force=False)
+        matched, lang_filter = search_items_smart(all_items, text, is_group=True)
+
+        if not matched and lang_filter and lang_filter not in MENU["lang_cache"]:
+            try:
+                await get_lang_items(lang_filter, force=False)
+                matched, _ = search_items_smart(all_items, text, is_group=True)
+            except Exception:
+                pass
+
+        if not matched:
+            return  # 100% silent when movie not found
+
+        # Silently verify top matched topics actually have Direct Download links
+        verified = []
+        for tid, _, url in matched[:5]:
+            try:
+                t_title, entries = await get_topic_entries_cached(tid, url)
+                if entries:
+                    verified.append((tid, t_title, entries))
+            except Exception as e:
+                log.debug("Group silent check failed for %s: %s", tid, e)
+
+        if not verified:
+            return  # 100% silent when no direct download links exist
+
+        # Single verified movie -> send compact quality buttons directly!
+        if len(verified) == 1:
+            _, t_title, entries = verified[0]
+            await send_movie_quality_card(
+                client,
+                chat_id,
+                t_title,
+                entries,
+                reply_to=message.id,
+                is_group=True,
+            )
+            return
+
+        # Multiple verified movies -> send clean movie selector buttons (all verified to have direct links)
+        rows = [
+            [InlineKeyboardButton(f"🎬 {t_title[:55]}", callback_data=f"t:{tid}")]
+            for tid, t_title, _ in verified
+        ]
+        await safe_send(
+            client,
+            chat_id,
+            f"🎬 <b>Found {len(verified)} Movies:</b>",
+            reply_to_message_id=message.id,
+            reply_markup=InlineKeyboardMarkup(rows),
+        )
+    except Exception as e:
+        log.debug("Group search error (kept silent): %s", e)
+
+
 # ================= CALLBACK HANDLERS =================
 @app.on_callback_query(filters.regex(r"^noop$"))
 async def noop_cb(client, cq):
@@ -1667,6 +2221,10 @@ async def noop_cb(client, cq):
 
 @app.on_callback_query(filters.regex(r"^cfg:(set_prefix|clear_prefix|set_blacklist|rem_blacklist|set_leech)$"))
 async def settings_cb(client, cq):
+    if is_group_chat(cq.message.chat):
+        await cq.answer()
+        return
+
     user_id = cq.from_user.id if cq.from_user else 0
     action = cq.data.split(":", 1)[1]
     await cq.answer()
@@ -1711,6 +2269,10 @@ async def settings_cb(client, cq):
 
 @app.on_callback_query(filters.regex(r"^(langs|lgm_r)$"))
 async def langs_menu_cb(client, cq):
+    if is_group_chat(cq.message.chat):
+        await cq.answer()
+        return
+
     force = cq.data == "lgm_r"
     user_id = cq.from_user.id if cq.from_user else 0
     try:
@@ -1749,6 +2311,10 @@ async def search_page_cb(client, cq):
 
 @app.on_callback_query(filters.regex(r"^(lgm:[a-z]+:\d+|p:\d+|r(?::[a-z]+)?)$"))
 async def page_cb(client, cq):
+    if is_group_chat(cq.message.chat):
+        await cq.answer()
+        return
+
     data = cq.data
     force = False
     lang = "all"
@@ -1790,9 +2356,12 @@ async def page_cb(client, cq):
 
 @app.on_callback_query(filters.regex(r"^t:\d+$"))
 async def topic_cb(client, cq):
-    global SCRAPE_SEM
-    if SCRAPE_SEM is None:
-        SCRAPE_SEM = asyncio.Semaphore(2)
+    chat_id = cq.message.chat.id
+    in_group = is_group_chat(cq.message.chat)
+
+    if in_group and not await is_bot_group_admin(client, chat_id):
+        await cq.answer()
+        return
 
     tid = cq.data.split(":")[1]
     if tid not in TOPIC_MAP:
@@ -1801,78 +2370,80 @@ async def topic_cb(client, cq):
         except Exception:
             pass
     if tid not in TOPIC_MAP:
-        await cq.answer("Menu expired. Please tap Search 🔍 again.", show_alert=True)
+        await cq.answer("Menu expired. Please search again.", show_alert=True)
         return
 
     _, url = TOPIC_MAP[tid]
-    await cq.answer("🔍 Scanning direct links...")
-    chat_id = cq.message.chat.id
-    status = await client.send_message(
-        chat_id,
-        "⏳ <b>Extracting Direct Download links...</b>",
-        parse_mode=ParseMode.HTML,
-    )
+    await cq.answer("🔍 Loading qualities...")
+
+    status = None
+    if not in_group:
+        status = await client.send_message(
+            chat_id,
+            "⏳ <b>Extracting Direct Download links...</b>",
+            parse_mode=ParseMode.HTML,
+        )
+
     try:
-        async with SCRAPE_SEM:
-            title, entries = await asyncio.to_thread(scrape_topic, url)
+        title, entries = await get_topic_entries_cached(tid, url)
 
         if not entries:
-            await status.edit_text(
-                f"❌ <b>{html.escape(title[:150])}</b>\nNo direct download links found in this post.",
-                parse_mode=ParseMode.HTML,
-            )
+            if in_group:
+                await cq.answer("❌ No direct download links found.", show_alert=True)
+            elif status:
+                await status.edit_text(
+                    f"❌ <b>{html.escape(title[:150])}</b>\nNo direct download links found in this post.",
+                    parse_mode=ParseMode.HTML,
+                )
             return
 
-        header = (
-            f"🎬 <b>{html.escape(title[:300])}</b>\n"
-            f"🌐 <a href='{html.escape(url, quote=True)}'>Original Post</a>\n"
-            f"📂 Total <b>{len(entries)}</b> Direct Files\n\n"
-            f"👇 Tap <b>Watch / Download</b> for Auto-Renamed 24h links\n"
-            f"<b>Powered By ✨ {BOT_TAG}</b>"
-        )
-        await client.send_message(
-            chat_id,
-            header,
-            parse_mode=ParseMode.HTML,
-            disable_web_page_preview=True,
-            reply_markup=MAIN_REPLY_KB,
-        )
-
-        post_key = secrets.token_hex(4)
-        post_keys = []
-        POST_STORE[post_key] = {"title": title, "keys": post_keys}
-        while len(POST_STORE) > POST_STORE_MAX:
-            POST_STORE.popitem(last=False)
-
-        for idx, entry in enumerate(entries, 1):
-            k = await send_entry(client, chat_id, idx, entry, post_key)
-            post_keys.append(k)
-            await asyncio.sleep(0.4)
-
-        await status.delete()
-
-        if ENABLE_PREFETCH and post_keys:
-            asyncio.create_task(prefetch_post_keys(list(post_keys)))
+        if in_group:
+            await send_movie_quality_card(
+                client,
+                chat_id,
+                title,
+                entries,
+                edit_msg=cq.message,
+                is_group=True,
+            )
+        else:
+            await send_movie_quality_card(
+                client,
+                chat_id,
+                title,
+                entries,
+                edit_msg=status,
+                is_group=False,
+            )
 
     except Exception as e:
         log.exception("topic error")
-        await status.edit_text(
-            f"🛑 <b>Error:</b> <code>{html.escape(str(e)[:300])}</code>",
-            parse_mode=ParseMode.HTML,
-        )
+        if status:
+            await status.edit_text(
+                f"🛑 <b>Error:</b> <code>{html.escape(str(e)[:300])}</code>",
+                parse_mode=ParseMode.HTML,
+            )
+        elif in_group:
+            await cq.answer("⚠️ Could not load links right now.", show_alert=True)
 
 
 @app.on_callback_query(filters.regex(r"^d:[0-9a-f]+$"))
 async def direct_cb(client, cq):
+    chat_id = cq.message.chat.id
+    in_group = is_group_chat(cq.message.chat)
+
+    if in_group and not await is_bot_group_admin(client, chat_id):
+        await cq.answer()
+        return
+
     key = cq.data.split(":")[1]
     entry = ENTRY_STORE.get(key)
     if not entry or not entry.get("direct"):
-        await cq.answer("This button has expired. Please select the movie again.", show_alert=True)
+        await cq.answer("This button has expired. Please search the movie again.", show_alert=True)
         return
 
     link = entry["direct"]
     title = entry["title"]
-    chat_id = cq.message.chat.id
     reply_to = cq.message.id
     user_id = cq.from_user.id if cq.from_user else 0
 
@@ -1881,26 +2452,36 @@ async def direct_cb(client, cq):
 
     status = None
     if is_shortener(link) and not is_cached:
-        await cq.answer("🔓 Bypassing & renaming...")
-        status = await client.send_message(
-            chat_id,
-            "⏳ <b>Bypassing short link &amp; creating Auto-Renamed link...</b>",
-            parse_mode=ParseMode.HTML,
-            reply_to_message_id=reply_to,
-        )
+        await cq.answer("🔓 Generating fast link...")
+        if not in_group:
+            status = await client.send_message(
+                chat_id,
+                "⏳ <b>Bypassing short link &amp; creating Auto-Renamed link...</b>",
+                parse_mode=ParseMode.HTML,
+                reply_to_message_id=reply_to,
+            )
     else:
-        await cq.answer("⚡ Generating Auto-Renamed link...")
+        await cq.answer("⚡ Link Ready!")
 
     res = await resolve_direct(key)
     if res.get("success"):
-        clean_name = pick_best_filename(title, res.get("file_name", ""), user_id)
+        clean_name = pick_best_filename(title, res.get("file_name", ""), user_id, is_group=in_group)
         file_size = res.get("file_size") or format_size_bytes(parse_size_text(title))
         watch_url, download_url = build_worker_links(res["direct_url"], clean_name)
-        text, kb = build_renamed_link_message(title, clean_name, file_size, watch_url, download_url)
+        text, kb = build_renamed_link_message(
+            clean_name,
+            file_size,
+            watch_url,
+            download_url,
+            key=key,
+            include_leech=(not in_group),
+        )
 
         if status:
             try:
-                await status.edit_text(text, parse_mode=ParseMode.HTML, reply_markup=kb, disable_web_page_preview=True)
+                await status.edit_text(
+                    text, parse_mode=ParseMode.HTML, reply_markup=kb, disable_web_page_preview=True
+                )
                 return
             except MessageNotModified:
                 return
@@ -1921,8 +2502,16 @@ async def direct_cb(client, cq):
                 disable_web_page_preview=True,
             )
         except Exception:
-            await safe_send(client, chat_id, text + f"\n\n<code>{html.escape(watch_url)}</code>", reply_to_message_id=reply_to)
+            await safe_send(
+                client,
+                chat_id,
+                text + f"\n\n<code>{html.escape(watch_url)}</code>",
+                reply_to_message_id=reply_to,
+            )
     else:
+        if in_group:
+            return  # Keep group clean on bypass failure
+
         err_lines = (res.get("error") or "Unknown error").splitlines()
         err = err_lines[0][:200] if err_lines else "Unknown error"
         text = (
@@ -1933,17 +2522,27 @@ async def direct_cb(client, cq):
         fb_kb = InlineKeyboardMarkup([[InlineKeyboardButton("🔗 Open Short Link", url=link)]])
         if status:
             try:
-                await status.edit_text(text, parse_mode=ParseMode.HTML, reply_markup=fb_kb, disable_web_page_preview=True)
+                await status.edit_text(
+                    text, parse_mode=ParseMode.HTML, reply_markup=fb_kb, disable_web_page_preview=True
+                )
                 return
             except Exception:
-                await status.edit_text(text + f"\n\n<code>{html.escape(link)}</code>", parse_mode=ParseMode.HTML, disable_web_page_preview=True)
+                await status.edit_text(
+                    text + f"\n\n<code>{html.escape(link)}</code>",
+                    parse_mode=ParseMode.HTML,
+                    disable_web_page_preview=True,
+                )
                 return
         await safe_send(client, chat_id, text, reply_to_message_id=reply_to, reply_markup=fb_kb)
 
 
-# ---------- LEECH: Single Link ----------
+# ---------- LEECH: Single Link (DM ONLY) ----------
 @app.on_callback_query(filters.regex(r"^ls:[0-9a-f]+$"))
 async def leech_single_cb(client, cq):
+    if is_group_chat(cq.message.chat):
+        await cq.answer()
+        return
+
     key = cq.data.split(":")[1]
     entry = ENTRY_STORE.get(key)
     if not entry or not entry.get("direct"):
@@ -1995,9 +2594,13 @@ async def leech_single_cb(client, cq):
     await safe_send(client, chat_id, text, reply_to_message_id=reply_to)
 
 
-# ---------- LEECH: < 4GB Bulk ----------
+# ---------- LEECH: < 4GB Bulk (DM ONLY) ----------
 @app.on_callback_query(filters.regex(r"^lb:[0-9a-f]+$"))
 async def leech_small_cb(client, cq):
+    if is_group_chat(cq.message.chat):
+        await cq.answer()
+        return
+
     post_key = cq.data.split(":")[1]
     post = POST_STORE.get(post_key)
     if not post or not post["keys"]:
@@ -2069,9 +2672,13 @@ async def leech_small_cb(client, cq):
         POST_BUSY.discard(busy)
 
 
-# ---------- MIRROR: > 4GB ----------
+# ---------- MIRROR: > 4GB (DM ONLY) ----------
 @app.on_callback_query(filters.regex(r"^lg:[0-9a-f]+$"))
 async def leech_large_cb(client, cq):
+    if is_group_chat(cq.message.chat):
+        await cq.answer()
+        return
+
     post_key = cq.data.split(":")[1]
     post = POST_STORE.get(post_key)
     if not post or not post["keys"]:
@@ -2229,9 +2836,10 @@ async def start_web_server() -> web.AppRunner:
 
 
 async def keepalive_loop():
+    """Automation #7: Self-ping public Render URL every 10 minutes (600s) to prevent 15-min sleep."""
     if not RENDER_APP_BASE_URL:
         return
-    await asyncio.sleep(20)
+    await asyncio.sleep(15)
     url = f"{RENDER_APP_BASE_URL}/health"
     async with aiohttp.ClientSession() as session:
         while True:
@@ -2245,15 +2853,23 @@ async def keepalive_loop():
 
 # ================= MAIN =================
 async def main():
-    global SCRAPE_SEM, BYPASS_SEM
+    global SCRAPE_SEM, BYPASS_SEM, MENU_LOCK, BOT_ID, BOT_USERNAME
     SCRAPE_SEM = asyncio.Semaphore(2)
     BYPASS_SEM = asyncio.Semaphore(BYPASS_CONCURRENCY)
+    MENU_LOCK = asyncio.Lock()
 
     runner = await start_web_server()
     keepalive_task = asyncio.create_task(keepalive_loop())
 
     await app.start()
-    log.info("🚀 TRM_BOTS Unified Master Bot started (Step 1 — DM Mode + 24h Stateless Worker)")
+    me = await app.get_me()
+    BOT_ID = me.id
+    BOT_USERNAME = me.username or ""
+    log.info(
+        "🚀 TRM_BOTS Unified Master Bot started (@%s | ID: %s) — All 7 Automations Active",
+        BOT_USERNAME,
+        BOT_ID,
+    )
     try:
         await idle()
     finally:
